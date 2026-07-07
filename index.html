@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Narrows Marina - Interactive Map</title>
+  <link rel="stylesheet" href="css/styles.css?v=9.4">
+  
+  <script src="js/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+  <script src="js/leaflet-draw.js"></script>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════════════════
+     LEFT SIDEBAR — Weather / Tides / Available Spaces
+     ════════════════════════════════════════════════════════════ -->
+<div id="left-sidebar">
+  <div class="widget" id="weather-widget">
+    <div class="widget-title">
+      <span>Weather at Narrows Marina</span>
+      <span id="weather-updated" style="font-size:9px;color:#475569;letter-spacing:0.5px;text-transform:none;"></span>
+    </div>
+    <div id="weather-content">
+      <div class="w-row" style="color:#64748b;font-size:13px;">Loading weather…</div>
+    </div>
+  </div>
+
+  <div class="widget" id="tides-widget">
+    <div class="widget-title">
+      <span>Tides — Tacoma Narrows</span>
+      <span id="tides-date" style="font-size:9px;color:#475569;letter-spacing:0.5px;text-transform:none;"></span>
+    </div>
+    <div id="tides-content">
+      <div style="color:#64748b;font-size:13px;">Loading tides…</div>
+    </div>
+  </div>
+
+  <div class="widget" id="onhold-widget">
+    <div class="widget-title">
+      <span>On Hold</span>
+      <span class="badge" id="onhold-count" style="background:rgba(250,204,21,0.18);color:#fde68a;">0</span>
+    </div>
+    <div id="onhold-content"></div>
+  </div>
+
+  <div class="widget" id="spaces-widget">
+    <div class="widget-title">
+      <span>Available Spaces</span>
+      <span class="badge" id="spaces-count">0</span>
+    </div>
+    <div id="spaces-content">
+      <div class="spaces-empty">Loading inventory…</div>
+    </div>
+  </div>
+</div>
+
+<button id="sidebar-toggle" onclick="toggleSidebar()" title="Hide sidebar" aria-label="Toggle sidebar">◀</button>
+
+<div id="loading"><div class="spinner"></div><span>Loading Marina Map...</span></div>
+
+<div id="top-bar">
+  <h1>NARROWS MARINA</h1>
+  <div class="stat"><div class="stat-dot dot-occupied"></div><span id="count-occupied">0</span> Occupied</div>
+  <div class="stat"><div class="stat-dot dot-vacant"></div><span id="count-vacant">0</span> Vacant</div>
+  <div class="stat"><div class="stat-dot dot-held"></div><span id="count-held">0</span> Hold</div>
+  <span id="last-updated">Loading...</span>
+</div>
+
+<div id="search-container">
+  <span id="search-icon">&#128269;</span>
+  <input type="text" id="search-input" placeholder="Search spaces... (e.g. DE 12, NM-45, M39)" autocomplete="off">
+  <div id="search-results"></div>
+</div>
+
+<div id="section-nav" class="collapsed">
+  <div class="nav-header toggleable" onclick="toggleSectionNav()" role="button" tabindex="0" aria-label="Toggle available list">
+    <span>Available</span>
+    <span class="nav-chevron">▼</span>
+  </div>
+  <div id="nav-items"></div>
+</div>
+
+<div id="fuel-prices">
+  <div class="fuel-title">⛽ Fuel Dock</div>
+  <div class="fuel-row"><span class="fuel-label">Gas</span><span class="fuel-price" id="fuel-gas" title="Click to edit price" onclick="editFuelPrice('gas')">$6.89</span></div>
+  <div class="fuel-row"><span class="fuel-label">Diesel</span><span class="fuel-price" id="fuel-diesel" title="Click to edit price" onclick="editFuelPrice('diesel')">$6.29</span><span class="fuel-note">+ tax</span></div>
+</div>
+
+<div id="controls">
+  <button class="ctrl-btn manager-btn" id="btn-manager" onclick="toggleManagerView()">📋 Manager View</button>
+  <button class="ctrl-btn rental-btn" id="btn-rental" onclick="openRentalPicker()">📄 Create Rental Agreement</button>
+  <button class="ctrl-btn waitlist-btn" id="btn-waitlist" onclick="openWaitlistPicker()">📝 Add to Waitlist</button>
+  <button class="ctrl-btn vacant-btn" id="btn-show-vacant" onclick="toggleShowVacant()">🟥 Show Vacant + Held</button>
+  <button class="ctrl-btn training-btn" id="btn-training" onclick="openTraining()">🎓 Small Locker Training</button>
+</div>
+
+<div id="manager-panel">
+  <div class="mv-header">
+    <span>Vacant Spaces</span>
+    <span class="mv-count" id="mv-count">0</span>
+    <button id="btn-picker" onclick="togglePicker()" title="Coordinate Picker" style="margin-left:auto;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:600;cursor:pointer;">📍 Picker</button>
+  </div>
+  <div class="mv-body" id="mv-body"></div>
+</div>
+
+<div id="legend">
+  <div class="legend-item"><div class="legend-swatch" style="background:rgba(34,197,94,0.4);border-color:#22c55e;"></div>Occupied</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:rgba(239,68,68,0.4);border-color:#ef4444;"></div>Vacant</div>
+  <div class="legend-item"><div class="legend-swatch" style="background:rgba(107,114,128,0.3);border-color:#6b7280;"></div>No Data</div>
+</div>
+
+<div id="editor-panel">
+  <h3>Polygon Editor</h3>
+  <p style="font-size:11px;color:#888;margin-bottom:8px;">Draw polygons on the map, assign space info, save, then export.</p>
+  <label>Space Name</label>
+  <input type="text" id="edit-name" placeholder="e.g. DA 01">
+  <label>Section</label>
+  <select id="edit-section">
+    <option value="">-- Select --</option>
+    <option>DA Dock</option><option>DB Dock</option><option>DC Dock</option>
+    <option>DD Dock</option><option>DE Dock</option><option>NA Dock</option>
+    <option>NC Dock</option><option>WN1 Dock</option><option>WN2 Dock</option>
+    <option>WN3 Dock</option><option>SS7</option><option>MICC Dock</option>
+    <option>DI Garages</option><option>NM Large</option><option>NM Small</option>
+    <option>Building M</option><option>Outside Storage</option><option>OCS</option>
+    <option>Commercial</option><option>Trailer Storage</option>
+  </select>
+  <label>Vacant?</label>
+  <select id="edit-vacant"><option value="">Unknown</option><option value="YES">Yes</option><option value="NO">No</option></select>
+  <div class="editor-actions">
+    <button class="btn-save" onclick="saveDrawnPolygon()">Save</button>
+    <button class="btn-export" onclick="exportGeoJSON()">Export All</button>
+    <button class="btn-cancel" onclick="clearDrawn()">Clear</button>
+  </div>
+  <div id="editor-status" style="font-size:11px;color:#888;margin-top:6px;"></div>
+</div>
+
+<div id="picker-panel" style="display:none;position:fixed;top:10px;right:10px;background:#1a1a2e;color:#fff;padding:14px;border-radius:10px;z-index:1200;width:320px;max-height:80vh;overflow-y:auto;font-family:system-ui;box-shadow:0 4px 20px rgba(0,0,0,0.5);">
+  <h3 style="color:#60a5fa;font-size:14px;margin:0 0 8px 0;">📍 Coordinate Picker</h3>
+  <p style="font-size:11px;color:#888;margin-bottom:8px;">Click the map to drop labeled pins. Export the list to share with Claude.</p>
+  <label style="font-size:11px;color:#888;">Next Point Label</label>
+  <input type="text" id="picker-label" placeholder="e.g. DI building NW corner" style="width:100%;padding:6px;border:1px solid #333;border-radius:4px;background:#222;color:#fff;font-size:12px;box-sizing:border-box;">
+  <div style="margin-top:8px;display:flex;gap:6px;">
+    <button onclick="undoLastPin()" style="flex:1;padding:6px;border:none;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;background:#444;color:#fff;">Undo Last</button>
+    <button onclick="clearAllPins()" style="flex:1;padding:6px;border:none;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;background:#b91c1c;color:#fff;">Clear All</button>
+    <button onclick="exportPins()" style="flex:1;padding:6px;border:none;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;background:#2563eb;color:#fff;">Export</button>
+  </div>
+  <div id="pin-count" style="font-size:11px;color:#888;margin-top:6px;">0 pins placed</div>
+  <div id="pin-list" style="margin-top:8px;font-size:10px;color:#aaa;max-height:300px;overflow-y:auto;"></div>
+</div>
+
+
+<!-- Rental Agreement picker modal -->
+<div id="rental-modal-backdrop" onclick="closeRentalPicker()"></div>
+<div id="rental-modal" role="dialog" aria-labelledby="rental-modal-title">
+  <h3 id="rental-modal-title">Create Rental Agreement</h3>
+  <div class="sub">Choose a contract type. The file will open in Word so it can be filled out.</div>
+  <div id="rental-list"></div>
+  <button class="rental-close" onclick="closeRentalPicker()">Close</button>
+  <div style="clear:both;"></div>
+</div>
+
+<!-- Add to Waitlist picker modal -->
+<div id="waitlist-modal-backdrop" onclick="closeWaitlistPicker()"></div>
+<div id="waitlist-modal" role="dialog" aria-labelledby="waitlist-modal-title">
+  <h3 id="waitlist-modal-title">Add to Waitlist</h3>
+  <div class="sub">Choose a waitlist. The Google Sheet will open in a new tab.</div>
+  <div id="waitlist-list"></div>
+  <button class="waitlist-close" onclick="closeWaitlistPicker()">Close</button>
+  <div style="clear:both;"></div>
+</div>
+
+<!-- Place Hold modal -->
+<div id="placehold-modal-backdrop" onclick="closePlaceHoldModal()"></div>
+<div id="placehold-modal" role="dialog" aria-labelledby="placehold-modal-title">
+  <h3 id="placehold-modal-title">📌 Place Hold</h3>
+  <div class="sub">Soft-reserves the space for 3 days. Other employees will see it on hold.</div>
+  <div class="ph-space" id="ph-space-label"></div>
+  <label for="ph-name">Customer Name <span style="color:#f87171">*</span></label>
+  <input type="text" id="ph-name" placeholder="Jane Smith" autocomplete="off">
+  <label for="ph-phone">Phone <span style="color:#f87171">*</span></label>
+  <input type="tel" id="ph-phone" placeholder="(253) 555-0100" autocomplete="off">
+  <label for="ph-boat">Boat Size</label>
+  <input type="text" id="ph-boat" placeholder="e.g. 28 ft sailboat" autocomplete="off">
+  <div class="ph-msg" id="ph-msg"></div>
+  <div class="ph-actions">
+    <button class="ph-btn cancel" onclick="closePlaceHoldModal()">Cancel</button>
+    <button class="ph-btn submit" id="ph-submit" onclick="submitPlaceHold()">Place Hold</button>
+  </div>
+</div>
+
+<!-- Small Locker Training module -->
+<div id="training-backdrop" onclick="closeTraining()"></div>
+<div id="training-modal" role="dialog" aria-labelledby="training-title" aria-modal="true">
+  <button id="training-close" onclick="closeTraining()" title="Close" aria-label="Close training">✕</button>
+  <div id="training-stage"></div>
+  <div id="training-footer">
+    <button id="training-prev" class="tr-nav" onclick="trainingPrev()">‹ Back</button>
+    <div id="training-dots"></div>
+    <button id="training-next" class="tr-nav" onclick="trainingNext()">Next ›</button>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<script src="js/data.js?v=9.4"></script>
+<script src="js/app.js?v=9.4"></script>
+</body>
+</html>         
